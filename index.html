@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Ultimate Exam System | PIN Login • Admin • Staff</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #e9f0fc 0%, #d4e0f0 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 2rem;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.2);
+            padding: 1.5rem 2rem;
+        }
+        h1, h2, h3 { color: #1e3c72; margin-bottom: 0.5rem; }
+        .btn {
+            background: #2c3e66;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+            margin: 4px 6px;
+            display: inline-block;
+        }
+        .btn-primary { background: #1e4a76; }
+        .btn-primary:hover { background: #0f3b5e; transform: scale(0.97);}
+        .btn-danger { background: #b91c1c; }
+        .btn-warning { background: #d97706; }
+        .btn-sm { padding: 5px 12px; font-size: 0.8rem; }
+        input, select, textarea {
+            padding: 8px 14px;
+            border-radius: 30px;
+            border: 1px solid #cbd5e1;
+            margin: 6px 0;
+            width: 100%;
+            font-size: 0.9rem;
+        }
+        .card {
+            background: #f8fafc;
+            border-radius: 1.5rem;
+            padding: 1.2rem 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 5px 12px rgba(0,0,0,0.05);
+        }
+        .flex-row { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+        .grid-2 { display: flex; gap: 20px; flex-wrap: wrap; }
+        .grid-2 > div { flex: 1; min-width: 260px; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            border-radius: 1rem;
+            overflow: auto;
+            display: block;
+        }
+        th, td { border: 1px solid #ccc; padding: 10px; text-align: left; }
+        th { background: #e2e8f0; }
+        .nav-bar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 25px; border-bottom: 2px solid #cbd5e1; padding-bottom: 12px; }
+        .logout-btn { background: #334155; float: right; }
+        .quiz-area { background: #fef9e3; padding: 20px; border-radius: 28px; }
+        .timer { font-size: 1.4rem; font-weight: bold; background: black; color: cyan; padding: 6px 15px; border-radius: 40px; display: inline-block; }
+    </style>
+</head>
+<body>
+<div class="app-container" id="root"></div>
+
+<script>
+    // ---------- STORAGE KEYS ----------
+    let students = JSON.parse(localStorage.getItem('exam_students')) || [];
+    let staffs = JSON.parse(localStorage.getItem('exam_staffs')) || [];
+    let subjects = JSON.parse(localStorage.getItem('exam_subjects')) || [];
+    let questionsBank = JSON.parse(localStorage.getItem('exam_questions')) || [];
+    let examResults = JSON.parse(localStorage.getItem('exam_results')) || [];
+    let pinsDB = JSON.parse(localStorage.getItem('exam_pins')) || []; // { studentId, username, pin, class }
+    
+    function persistAll() {
+        localStorage.setItem('exam_students', JSON.stringify(students));
+        localStorage.setItem('exam_staffs', JSON.stringify(staffs));
+        localStorage.setItem('exam_subjects', JSON.stringify(subjects));
+        localStorage.setItem('exam_questions', JSON.stringify(questionsBank));
+        localStorage.setItem('exam_results', JSON.stringify(examResults));
+        localStorage.setItem('exam_pins', JSON.stringify(pinsDB));
+    }
+    
+    const ADMIN_USER = "web";
+    const ADMIN_PASS = "2025";
+    
+    let currentView = "home";
+    let currentStaff = null;
+    let currentStudent = null;
+    let activeExam = null;
+    
+    function render() {
+        const root = document.getElementById("root");
+        if (currentView === "home") root.innerHTML = renderHome();
+        else if (currentView === "adminDash") root.innerHTML = renderAdminDashboard();
+        else if (currentView === "studentManagement") root.innerHTML = renderStudentManagement();
+        else if (currentView === "examManagementAdmin") root.innerHTML = renderAdminExamManagement();
+        else if (currentView === "staffManagement") root.innerHTML = renderStaffManagementPage();
+        else if (currentView === "resultManagementAdmin") root.innerHTML = renderAdminResultManagement();
+        else if (currentView === "pinGenerator") root.innerHTML = renderPinGenerator();
+        else if (currentView === "subjectRegAdmin") root.innerHTML = `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><h3>Subject Registration Overview</h3><p>Prepared Subjects: ${subjects.length}</p></div>`;
+        else if (currentView === "staffLogin") root.innerHTML = renderStaffLoginForm();
+        else if (currentView === "staffDashboard") root.innerHTML = renderStaffDashboard();
+        else if (currentView === "prepareSubject") root.innerHTML = renderPrepareSubject();
+        else if (currentView === "uploadQuestion") root.innerHTML = renderUploadQuestionPage();
+        else if (currentView === "staffViewResults") root.innerHTML = renderStaffViewResults();
+        else if (currentView === "staffUploadResult") root.innerHTML = renderStaffUploadResult();
+        else if (currentView === "studentLogin") root.innerHTML = renderStudentLoginForm();
+        else if (currentView === "studentDashboard") root.innerHTML = renderStudentDashboard();
+        else if (currentView === "takeNewTestList") root.innerHTML = renderTakeTestList();
+        else if (currentView === "examTaking") root.innerHTML = renderExamTakingUI();
+        else if (currentView === "resetSystem") root.innerHTML = renderResetPanel();
+        else root.innerHTML = `<div>Error</div><button class="btn" onclick="navigateHome()">Home</button>`;
+        attachGlobalEvents();
+    }
+    
+    function navigateHome() { 
+        if (activeExam?.timerInterval) clearInterval(activeExam.timerInterval);
+        currentView = "home"; currentStaff = null; currentStudent = null; activeExam = null; render(); 
+    }
+    window.navigateHome = navigateHome;
+    function setView(view) { currentView = view; render(); }
+    window.setView = setView;
+    
+    // ---------- HOME ----------
+    function renderHome() {
+        return `
+            <div style="text-align:center"><h1>🎓 ONLINE EXAMINATION SYSTEM</h1><div class="grid-2" style="justify-content:center; margin-top:40px">
+                <div class="card"><h3>📝 Student Exam (PIN)</h3><button class="btn btn-primary" onclick="setView('studentLogin')">Student Login</button></div>
+                <div class="card"><h3>👨‍🏫 Staff Portal</h3><button class="btn btn-primary" onclick="setView('staffLogin')">Staff Login</button></div>
+                <div class="card"><h3>🔐 Admin Login</h3><button class="btn btn-primary" onclick="adminLoginPrompt()">Admin Login</button></div>
+            </div></div>
+        `;
+    }
+    window.adminLoginPrompt = function() {
+        let pwd = prompt("Enter Admin Password (•••••) :");
+        if(pwd === ADMIN_PASS) { currentView = "adminDash"; render(); }
+        else alert("Invalid Admin credentials");
+    }
+    
+    // ---------- ADMIN DASHBOARD ----------
+    function renderAdminDashboard() {
+        return `<div><button class="btn logout-btn" onclick="navigateHome()">Logout</button><h2>👑 Admin Dashboard</h2><div class="nav-bar">
+            <button class="btn" onclick="setView('studentManagement')">📚 Student Management</button>
+            <button class="btn" onclick="setView('examManagementAdmin')">📋 Exam Management</button>
+            <button class="btn" onclick="setView('staffManagement')">👥 Staff Management</button>
+            <button class="btn" onclick="setView('resultManagementAdmin')">📊 Result Management</button>
+            <button class="btn" onclick="setView('pinGenerator')">🔑 PIN GENERATOR</button>
+            <button class="btn" onclick="setView('subjectRegAdmin')">📖 Subject Reg</button>
+            <button class="btn btn-warning" onclick="setView('resetSystem')">🔄 Reset/Erase Users</button>
+        </div><div class="card">Welcome Admin: full control system + PIN based login</div></div>`;
+    }
+    
+    // PIN GENERATOR DASHBOARD
+    function renderPinGenerator() {
+        let classes = ["Jss1","Jss2","Jss3","Ss1","Ss2","Ss3"];
+        let classOptions = classes.map(c=>`<option value="${c}">${c}</option>`).join('');
+        return `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><h3>🔐 PIN Generator</h3><div class="card"><label>Select Class:</label><select id="pinClassSelect">${classOptions}</select><button class="btn" onclick="generatePinsForClass()">Generate PINs for Class</button></div><div class="card"><h3>📋 View Pins</h3><select id="viewPinClass"><option value="">--Select Class--</option>${classOptions}</select><button class="btn" onclick="viewPinsByClass()">View PINs</button><div id="pinDisplayArea"></div></div></div>`;
+    }
+    window.generatePinsForClass = function() {
+        let className = document.getElementById("pinClassSelect").value;
+        let classStudents = students.filter(s => s.class === className);
+        if(classStudents.length === 0) { alert("No students in this class"); return; }
+        classStudents.forEach(st => {
+            let existing = pinsDB.find(p => p.studentId === st.username);
+            if(!existing) {
+                let newPin = Math.floor(100000 + Math.random() * 900000).toString();
+                pinsDB.push({ studentId: st.username, username: st.username, pin: newPin, class: st.class, name: st.name });
+            }
+        });
+        persistAll();
+        alert(`PINs generated/updated for ${classStudents.length} students in ${className}`);
+        viewPinsByClass();
+    }
+    window.viewPinsByClass = function() {
+        let className = document.getElementById("viewPinClass").value;
+        if(!className) return;
+        let classPins = pinsDB.filter(p => p.class === className);
+        let studentMap = new Map();
+        classPins.forEach(p => { studentMap.set(p.studentId, p); });
+        let classStudents = students.filter(s => s.class === className);
+        let html = `<h4>Pins for ${className}</h4><table><tr><th>Name</th><th>Username</th><th>PIN</th></tr>${classStudents.map(st => `<tr><td>${st.name}</td><td>${st.username}</td><td>${studentMap.get(st.username)?.pin || 'Not Generated'}</td></tr>`).join('')}</table>`;
+        document.getElementById("pinDisplayArea").innerHTML = html;
+    }
+    
+    // Reset / Erase System
+    function renderResetPanel() {
+        return `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><h3>⚠️ Reset & Erase Options</h3><div class="card"><button class="btn-danger" onclick="eraseAllStudents()">🗑️ Erase ALL Students</button><button class="btn-danger" onclick="eraseAllStaff()">🗑️ Erase ALL Staff</button><button class="btn-danger" onclick="resetAdminPassword()">🔐 Reset Admin Password (default web/2025)</button><button class="btn-warning" onclick="resetAllStaffStudents()">🔄 Reset Staff + Students (clear data)</button></div></div>`;
+    }
+    window.eraseAllStudents = function() { if(confirm("Delete ALL students?")){ students = []; pinsDB = pinsDB.filter(p=>false); persistAll(); alert("Students erased"); setView("adminDash");} }
+    window.eraseAllStaff = function() { if(confirm("Delete ALL staff?")){ staffs = []; persistAll(); alert("Staff erased"); setView("adminDash");} }
+    window.resetAdminPassword = function() { alert("Admin credentials are fixed: web / 2025 (cannot be changed in demo)"); }
+    window.resetAllStaffStudents = function() { if(confirm("Reset everything? students, staff, results, subjects")){ students=[]; staffs=[]; subjects=[]; questionsBank=[]; examResults=[]; pinsDB=[]; persistAll(); alert("System fully reset"); setView("adminDash");} }
+    
+    // Student Management
+    function renderStudentManagement() {
+        let filterClass = document?.getElementById?.("classFilterVal")?.value || "All";
+        let filtered = filterClass === "All" ? students : students.filter(s => s.class === filterClass);
+        return `
+            <div><button class="btn" onclick="setView('adminDash')">⬅ Dashboard</button><button class="btn logout-btn" onclick="navigateHome()">Logout</button></div>
+            <h3>Student Registration (No password - PIN based)</h3>
+            <div class="card"><input id="nameSt" placeholder="NAME"><input id="classSt" placeholder="CLASS (Jss1...Ss3)"><input id="dobSt" placeholder="D.O.B"><input id="userSt" placeholder="USERNAME"><button class="btn" onclick="registerStudentNoPass()">Register Student</button></div>
+            <h3>Manage Students</h3>
+            <select id="classFilterVal" onchange="render()"><option value="All">All</option><option>Jss1</option><option>Jss2</option><option>Jss3</option><option>Ss1</option><option>Ss2</option><option>Ss3</option></select>
+            <table><thead><tr><th>Name</th><th>Class</th><th>Username</th><th>Actions</th></tr></thead><tbody>${filtered.map(s => `<tr><td>${s.name}</td><td>${s.class}</td><td>${s.username}</td><td><button class="btn-danger btn-sm" onclick="deleteStudent('${s.username}')">Del</button> <button class="btn-warning btn-sm" onclick="editStudent('${s.username}')">Edit</button></td></tr>`).join('')}</tbody></table>
+        `;
+    }
+    window.registerStudentNoPass = function() {
+        let name = document.getElementById("nameSt").value, classVal = document.getElementById("classSt").value, dob = document.getElementById("dobSt").value, user = document.getElementById("userSt").value;
+        if(!name || !classVal || !user) return alert("Fill all fields");
+        students.push({name, class: classVal, dob, username: user});
+        persistAll(); render();
+    }
+    window.deleteStudent = (uname) => { students = students.filter(s=>s.username !== uname); pinsDB = pinsDB.filter(p=>p.studentId !== uname); persistAll(); render(); };
+    window.editStudent = (uname) => { let newName = prompt("New name"); if(newName) { let s = students.find(s=>s.username===uname); s.name = newName; persistAll(); render(); } };
+    
+    function renderAdminExamManagement() {
+        return `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><h3>Exam Subjects</h3><table><tr><th>Subject</th><th>Test Code</th><th>Questions</th><th>Duration</th><th>Class</th><th>Edit</th></tr>${subjects.map(sub => `<tr><td>${sub.subject}</td><td>${sub.testCode}</td><td>${sub.numQuestions}</td><td>${sub.duration}</td><td>${sub.class}</td><td><button onclick="alert('Edit via staff panel')">✏️</button></td></tr>`).join('')}</table></div>`;
+    }
+    
+    // Staff Management
+    function renderStaffManagementPage() {
+        return `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><h3>Staff Registration</h3><div class="card"><input id="staffName" placeholder="NAME"><input id="staffUname" placeholder="USERNAME"><input id="staffTc" placeholder="TC NAME"><input id="staffPass" placeholder="PASSWORD"><input id="staffSubj" placeholder="SUBJECT TO BE TAKEN"><button class="btn" onclick="registerStaffFunc()">Register Staff</button></div><h3>Registered Staff</h3><table><tr><th>Name</th><th>Username</th><th>TC Name</th><th>Subject</th></tr>${staffs.map(st => `<tr><td>${st.name}</td><td>${st.username}</td><td>${st.tcName}</td><td>${st.subjectTaken}</td></tr>`).join('')}</table></div>`;
+    }
+    window.registerStaffFunc = function() {
+        let name=document.getElementById("staffName").value, uname=document.getElementById("staffUname").value, tc=document.getElementById("staffTc").value, pwd=document.getElementById("staffPass").value, subj=document.getElementById("staffSubj").value;
+        if(!name||!uname||!pwd) return alert("Complete all");
+        staffs.push({name, username:uname, password:pwd, tcName:tc, subjectTaken:subj});
+        persistAll(); render();
+    }
+    
+    // Admin Result Management
+    function renderAdminResultManagement() {
+        return `<div><button class="btn" onclick="setView('adminDash')">⬅ Back</button><div class="nav-bar"><button class="btn" onclick="generateBroadSheet()">📊 Broad Sheet</button><button class="btn" onclick="showBulkResultUI()">➕ Add Bulk Result</button><button class="btn" onclick="manageTestResultsAdmin()">📋 Manage Results</button></div><div id="adminResultArea"></div></div>`;
+    }
+    window.generateBroadSheet = function() {
+        let cls = prompt("Select Class (Jss1..Ss3)");
+        if(!cls) return;
+        let classStudents = students.filter(s=>s.class === cls);
+        let perf = classStudents.map(st => {
+            let totalPoints = examResults.filter(r=>r.username === st.username).reduce((sum,cur)=> sum + cur.score,0);
+            return {name: st.name, username: st.username, total: totalPoints};
+        }).sort((a,b)=> b.total - a.total);
+        let html = `<h3>Broad Sheet - ${cls}</h3><table><tr><th>Position</th><th>Name</th><th>Username</th><th>Total Score</th></tr>${perf.map((p,i)=>`<tr><td>${i+1}</td><td>${p.name}</td><td>${p.username}</td><td>${p.total}</td></tr>`).join('')}</table>`;
+        document.getElementById("adminResultArea").innerHTML = html;
+    }
+    window.showBulkResultUI = function() {
+        let cls = prompt("Class");
+        let subj = prompt("Subject");
+        let classStudents = students.filter(s=>s.class === cls);
+        let formHtml = `<h3>Bulk Result ${subj}</h3>${classStudents.map(st => `<div>${st.name} (${st.username}) : <input type="number" id="bulk_${st.username}" placeholder="Score"></div>`).join('')}<button class="btn" onclick="submitBulk('${cls}','${subj}')">Submit</button>`;
+        document.getElementById("adminResultArea").innerHTML = formHtml;
+    }
+    window.submitBulk = function(cls, subj) {
+        let classStudents = students.filter(s=>s.class === cls);
+        classStudents.forEach(st => {
+            let scoreVal = parseInt(document.getElementById(`bulk_${st.username}`)?.value) || 0;
+            let existingIdx = examResults.findIndex(r => r.username === st.username && r.subject === subj);
+            if(existingIdx !== -1) examResults[existingIdx].score = scoreVal;
+            else examResults.push({studentId: st.username, studentName: st.name, subject: subj, score: scoreVal, totalQ: 0, username: st.username});
+        });
+        persistAll(); alert("Saved"); renderAdminResultManagement(); render();
+    }
+    window.manageTestResultsAdmin = function() {
+        let subj = prompt("Subject to view");
+        let filtered = examResults.filter(r=> r.subject === subj);
+        let html = `<h3>Scores: ${subj}</h3><table><tr><th>Student</th><th>Username</th><th>Score</th></tr>${filtered.map(r=>`<tr><td>${r.studentName}</td><td>${r.username}</td><td>${r.score}</td></tr>`).join('')}</table>`;
+        document.getElementById("adminResultArea").innerHTML = html;
+    }
+    
+    // ---------- STAFF SECTION ----------
+    function renderStaffLoginForm() {
+        return `<div><h2>Staff Login</h2><div class="card"><input id="staffTcLogin" placeholder="TC NAME / Username"><input id="staffPassLogin" type="password" placeholder="PASSWORD"><button class="btn" onclick="staffLoginAction()">Login</button><button class="btn" onclick="navigateHome()">Home</button></div></div>`;
+    }
+    window.staffLoginAction = function() {
+        let tc = document.getElementById("staffTcLogin").value;
+        let pwd = document.getElementById("staffPassLogin").value;
+        let staff = staffs.find(s => (s.username === tc || s.tcName === tc) && s.password === pwd);
+        if(staff) { currentStaff = staff; currentView = "staffDashboard"; render(); }
+        else alert("Invalid staff");
+    }
+    function renderStaffDashboard() {
+        return `<div><button class="btn logout-btn" onclick="navigateHome()">Logout</button><h2>Staff: ${currentStaff.name}</h2><div class="nav-bar"><button class="btn" onclick="setView('prepareSubject')">📌 Prepare Subject</button><button class="btn" onclick="setView('uploadQuestion')">📤 Upload Question</button><button class="btn" onclick="setView('staffViewResults')">📊 View Results</button><button class="btn" onclick="setView('staffUploadResult')">➕ Upload Result</button></div></div>`;
+    }
+    function renderPrepareSubject() {
+        return `<div><button class="btn" onclick="setView('staffDashboard')">⬅ Back</button><h3>Prepare Subject</h3><div class="card"><input id="subjName" placeholder="SUBJECT"><input id="testCodePrep" placeholder="TEST CODE"><input id="durationPrep" placeholder="DURATION (minutes)"><input id="numQPrep" placeholder="NUMBER OF QUESTIONS"><input id="classPrep" placeholder="CLASS"><button class="btn" onclick="savePreparedSubject()">Create</button></div><h4>Prepared Subjects</h4><table><tr><th>Subject</th><th>Code</th><th>Duration</th><th>Q#</th><th>Class</th></tr>${subjects.map(s=>`<tr><td>${s.subject}</td><td>${s.testCode}</td><td>${s.duration}</td><td>${s.numQuestions}</td><td>${s.class}</td></tr>`).join('')}</table></div>`;
+    }
+    window.savePreparedSubject = function() {
+        let subj=document.getElementById("subjName").value, code=document.getElementById("testCodePrep").value, dur=document.getElementById("durationPrep").value, num=parseInt(document.getElementById("numQPrep").value), cls=document.getElementById("classPrep").value;
+        if(!subj||!code||!dur||!num) return alert("Complete");
+        subjects.push({subject:subj, testCode:code, duration:dur, numQuestions:num, class:cls});
+        persistAll(); renderPrepareSubject(); render();
+    }
+    let tempUpload = null;
+    function renderUploadQuestionPage() {
+        let opts = subjects.map(s=>`<option value="${s.subject}|${s.testCode}|${s.numQuestions}">${s.subject} (${s.testCode})</option>`).join('');
+        return `<div><button class="btn" onclick="setView('staffDashboard')">⬅ Back</button><h3>Upload Question</h3><select id="subjSelectQ">${opts}</select><button class="btn" onclick="startUpload()">OK</button><div id="questionFormDiv"></div></div>`;
+    }
+    window.startUpload = function() {
+        let val = document.getElementById("subjSelectQ").value;
+        let [subj, code, total] = val.split("|");
+        tempUpload = { subject: subj, testCode: code, totalQ: parseInt(total), current: 1, questions: [] };
+        renderQuestionInput();
+    }
+    function renderQuestionInput() {
+        if(!tempUpload) return;
+        let html = `<div class="card"><h4>Question ${tempUpload.current} of ${tempUpload.totalQ}</h4><input id="qText" placeholder="Question"><input id="optA" placeholder="Option A"><input id="optB" placeholder="Option B"><input id="optC" placeholder="Option C"><input id="optD" placeholder="Option D"><select id="correctOpt"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select><button class="btn" onclick="saveQuestionStep()">Save & Next</button></div>`;
+        document.getElementById("questionFormDiv").innerHTML = html;
+    }
+    window.saveQuestionStep = function() {
+        let q = document.getElementById("qText").value, a=document.getElementById("optA").value, b=document.getElementById("optB").value, c=document.getElementById("optC").value, d=document.getElementById("optD").value, correct=document.getElementById("correctOpt").value;
+        if(!q||!a||!b||!c||!d) return alert("Fill all");
+        tempUpload.questions.push({text:q, options:[a,b,c,d], correct});
+        if(tempUpload.current === tempUpload.totalQ) {
+            let existing = questionsBank.find(qb => qb.subject === tempUpload.subject && qb.testCode === tempUpload.testCode);
+            if(existing) existing.questions = tempUpload.questions;
+            else questionsBank.push({subject: tempUpload.subject, testCode: tempUpload.testCode, questions: tempUpload.questions});
+            persistAll();
+            alert("Upload completed!");
+            tempUpload = null;
+            setView("staffDashboard");
+        } else { tempUpload.current++; renderQuestionInput(); }
+    }
+    function renderStaffViewResults() {
+        let subjOptions = subjects.map(s=>`<option value="${s.subject}">${s.subject}</option>`).join('');
+        return `<div><button class="btn" onclick="setView('staffDashboard')">⬅ Back</button><select id="scoreSubj">${subjOptions}</select><button class="btn" onclick="viewStaffResults()">View Scores</button><div id="staffScoreArea"></div></div>`;
+    }
+    window.viewStaffResults = function() {
+        let subj = document.getElementById("scoreSubj").value;
+        let scores = examResults.filter(r=> r.subject === subj);
+        let html = `<table><tr><th>Name</th><th>Username</th><th>Score</th></tr>${scores.map(s=>`<tr><td>${s.studentName}</td><td>${s.username}</td><td>${s.score}</td></tr>`).join('')}</table>`;
+        document.getElementById("staffScoreArea").innerHTML = html;
+    }
+    function renderStaffUploadResult() {
+        let classes = ["Jss1","Jss2","Jss3","Ss1","Ss2","Ss3"];
+        let subjOptions = subjects.map(s=>`<option value="${s.subject}">${s.subject}</option>`).join('');
+        return `<div><button class="btn" onclick="setView('staffDashboard')">⬅ Back</button><select id="classUp">${classes.map(c=>`<option>${c}</option>`).join('')}</select><select id="subjUp">${subjOptions}</select><button class="btn" onclick="loadResultForm()">Load Students</button><div id="resultManualForm"></div></div>`;
+    }
+    window.loadResultForm = function() {
+        let cls = document.getElementById("classUp").value;
+        let subj = document.getElementById("subjUp").value;
+        let classStudents = students.filter(s=>s.class === cls);
+        let html = `<h3>Upload Scores for ${subj}</h3>${classStudents.map(st=>`<div>${st.name} (${st.username}) : <input type="number" id="res_${st.username}" placeholder="Score"></div>`).join('')}<button class="btn" onclick="finalUploadResult('${subj}','${cls}')">Submit Results</button>`;
+        document.getElementById("resultManualForm").innerHTML = html;
+    }
+    window.finalUploadResult = function(subj, cls) {
+        let classStudents = students.filter(s=>s.class === cls);
+        classStudents.forEach(st => {
+            let scoreVal = parseInt(document.getElementById(`res_${st.username}`)?.value) || 0;
+            let existing = examResults.findIndex(r=> r.username === st.username && r.subject === subj);
+            if(existing !== -1) examResults[existing].score = scoreVal;
+            else examResults.push({studentId:st.username, studentName: st.name, subject: subj, score: scoreVal, totalQ:0, username:st.username});
+        });
+        persistAll(); alert("Results updated"); setView("staffDashboard");
+    }
+    
+    // ---------- STUDENT PIN LOGIN ----------
+    function renderStudentLoginForm() {
+        return `<div><h2>🧑‍🎓 Student Login (PIN)</h2><div class="card"><input id="stuUser" placeholder="USERNAME"><input id="stuPin" type="password" placeholder="PIN"><button class="btn" onclick="studentPinLogin()">Login</button><button class="btn" onclick="navigateHome()">Home</button></div></div>`;
+    }
+    window.studentPinLogin = function() {
+        let user = document.getElementById("stuUser").value;
+        let pin = document.getElementById("stuPin").value;
+        let student = students.find(s=> s.username === user);
+        if(!student) { alert("Student not found"); return; }
+        let pinRecord = pinsDB.find(p => p.studentId === user && p.pin === pin);
+        if(pinRecord) { currentStudent = student; currentView = "studentDashboard"; render(); }
+        else alert("Invalid PIN or no PIN generated. Contact admin.");
+    }
+    function renderStudentDashboard() {
+        return `<div><button class="btn logout-btn" onclick="navigateHome()">Logout</button><h2>Student: ${currentStudent.name}</h2><div class="nav-bar"><button class="btn" onclick="setView('takeNewTestList')">📝 Take New Test</button><button class="btn" onclick="alert('Practice mode later')">📖 Practice Test</button></div></div>`;
+    }
+    function renderTakeTestList() {
+        let available = subjects.filter(s => s.class === currentStudent.class);
+        return `<div><button class="btn" onclick="setView('studentDashboard')">⬅ Back</button><h3>Available Tests</h3><table><tr><th>Subject</th><th>Duration</th><th>Questions</th><th>Action</th></tr>${available.map(sub => `<tr><td>${sub.subject}</td><td>${sub.duration} min</td><td>${sub.numQuestions}</td><td><button class="btn" onclick="verifyTestCode('${sub.testCode}','${sub.subject}')">Take Test</button></td></tr>`).join('')}</table></div>`;
+    }
+    window.verifyTestCode = function(testCode, subjectName) {
+        let entered = prompt("Enter TEST CODE:");
+        if(entered !== testCode) { alert("Wrong code"); return; }
+        let subjObj = subjects.find(s=> s.testCode === testCode);
+        let questionsArr = questionsBank.find(q => q.subject === subjectName && q.testCode === testCode)?.questions || [];
+        if(!questionsArr.length) { alert("No questions uploaded"); return; }
+        if(activeExam?.timerInterval) clearInterval(activeExam.timerInterval);
+        activeExam = {
+            subjectObj: subjObj, questions: questionsArr, currentIndex: 0, testCode, durationMin: parseInt(subjObj.duration),
+            startTime: Date.now(), studentObj: currentStudent, answers: new Array(questionsArr.length).fill(null), timerInterval: null
+        };
+        startExamTimerClock();
+        currentView = "examTaking"; render();
+    }
+    function startExamTimerClock() { if(activeExam?.timerInterval) clearInterval(activeExam.timerInterval); activeExam.timerInterval = setInterval(()=>{ if(activeExam) render(); else clearInterval(); }, 1000); }
+    function renderExamTakingUI() {
+        if(!activeExam) { setView("studentDashboard"); return ""; }
+        let elapsed = Math.floor((Date.now() - activeExam.startTime) / 1000);
+        let remaining = Math.max(0, activeExam.durationMin * 60 - elapsed);
+        if(remaining <= 0) { submitStudentExam(); return "<div>Time up! Submitting...</div>"; }
+        let mins = Math.floor(remaining/60), secs = remaining%60;
+        let q = activeExam.questions[activeExam.currentIndex];
+        let selected = activeExam.answers[activeExam.currentIndex];
+        let isLast = (activeExam.currentIndex === activeExam.questions.length-1);
+        return `<div><div class="timer">⏱️ ${mins}:${secs<10?'0'+secs:secs}</div><h3>${activeExam.subjectObj.subject}</h3><div class="quiz-area"><p><strong>${q.text}</strong></p>${q.options.map((opt,idx)=>`<label><input type="radio" name="ans" value="${String.fromCharCode(65+idx)}" ${selected===String.fromCharCode(65+idx)?'checked':''}> ${String.fromCharCode(65+idx)}. ${opt}</label><br>`).join('')}</div><div style="display:flex; justify-content:space-between;"><button class="btn" onclick="prevQ()" ${activeExam.currentIndex===0?'disabled':''}>◀ Previous</button><button class="btn btn-primary" onclick="nextQ()">${isLast ? '✅ SUBMIT' : 'Next ▶'}</button></div></div>`;
+    }
+    window.nextQ = function() { let sel = document.querySelector('input[name="ans"]:checked'); if(!sel){ alert("Select answer"); return; } activeExam.answers[activeExam.currentIndex] = sel.value; if(activeExam.currentIndex === activeExam.questions.length-1) submitStudentExam(); else { activeExam.currentIndex++; render(); } };
+    window.prevQ = function() { if(activeExam.currentIndex>0){ activeExam.currentIndex--; render(); } };
+    function submitStudentExam() {
+        let score = 0;
+        activeExam.questions.forEach((q,idx) => { if(activeExam.answers[idx] === q.correct) score++; });
+        let existing = examResults.findIndex(r => r.username === activeExam.studentObj.username && r.subject === activeExam.subjectObj.subject);
+        if(existing !== -1) examResults[existing].score = score;
+        else examResults.push({studentId: activeExam.studentObj.username, studentName: activeExam.studentObj.name, subject: activeExam.subjectObj.subject, score, totalQ: activeExam.questions.length, username: activeExam.studentObj.username});
+        persistAll();
+        if(activeExam.timerInterval) clearInterval(activeExam.timerInterval);
+        alert(`Submitted! Score: ${score}/${activeExam.questions.length}`);
+        activeExam = null;
+        setView("studentDashboard");
+    }
+    
+    function attachGlobalEvents() { }
+    render();
+</script>
+</body>
+</html>
+```
